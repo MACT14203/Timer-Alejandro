@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timer Tiendita</title>
+  <meta name="theme-color" content="#ff7a00">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root{ --orange-1:#ff7a00; --orange-2:#ff9a3c; --orange-3:#ffbd71; --text:#1a1a1a; --white:#fff; --accent:#0f172a; }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{ margin:0; overflow:hidden; font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial,sans-serif; color:var(--text);
+      background:linear-gradient(180deg,var(--orange-1),var(--orange-2) 50%,var(--orange-3)); }
+    .app{ position:relative; height:100vh; width:100vw; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:clamp(8px,2vw,20px) }
+    .topbar{position:absolute; top:12px; left:12px; right:12px; display:flex; align-items:center; justify-content:space-between; gap:12px}
+    .btn{appearance:none; border:0; padding:12px 16px; border-radius:16px; background:rgba(255,255,255,.2); color:var(--accent); font-weight:700; backdrop-filter:blur(6px); cursor:pointer; transition:transform .08s ease, background .2s ease, box-shadow .2s ease; box-shadow:0 6px 18px rgba(0,0,0,.12)}
+    .btn:active{transform:scale(.98)} .btn.primary{background:var(--white)} .btn.ghost{background:rgba(255,255,255,.18)} .icon-btn{width:48px; height:48px; display:grid; place-items:center; border-radius:14px}
+    .timer{ user-select:none; text-align:center; line-height:1; letter-spacing:1px; color:var(--accent); font-variation-settings:"wght" 800; font-size:clamp(64px,16vw,180px); text-shadow:0 8px 30px rgba(0,0,0,.15) }
+    .controls{display:flex; gap:12px; margin-top:clamp(8px,1.5vh,16px)}
+    .track-wrap{ position:absolute; bottom:0; left:0; right:0; padding:14px 18px 18px; }
+    .goal-row{position:relative; width:100%; height:200px;}
+    .progress-line{ position:absolute; left:5%; right:5%; bottom:38px; height:14px; background:rgba(255,255,255,.35); border-radius:999px; overflow:hidden }
+    .progress-fill{ height:100%; width:0%; background:linear-gradient(90deg,#16a34a,#22c55e,#86efac); box-shadow:0 4px 12px rgba(0,0,0,.2) inset; transition:width .2s linear }
+    .goal-img{ position:absolute; bottom:40px; right:3.5%; height:144px; width:auto; filter:drop-shadow(0 8px 16px rgba(0,0,0,.25)) }
+    .char-img{ position:absolute; bottom:55px; left:calc(5% - 72px); height:112px; width:auto; transform:translateX(0); transition:transform .12s linear; filter:drop-shadow(0 8px 16px rgba(0,0,0,.25)) }
+    dialog{ border:none; border-radius:18px; padding:0; box-shadow:0 24px 60px rgba(0,0,0,.35); width:min(520px,92vw) }
+    .modal{ background:#fff; border-radius:18px; overflow:hidden } .modal header{ display:flex; justify-content:space-between; align-items:center; padding:16px 20px; background:#0f172a; color:#fff }
+    .modal .content{ padding:18px 20px } .modal .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px }
+    label{ font-weight:600; color:#0f172a }
+    input[type=number],input[type=password],input[type=text],select{ flex:1; min-width:120px; padding:12px 10px; border-radius:12px; border:1px solid #e5e7eb; background:#f8fafc; font-size:16px }
+    input[type=range]{ width:100% } .modal footer{ display:flex; justify-content:flex-end; gap:8px; padding:16px 20px; background:#f1f5f9 }
+    .pill{ font-size:12px; font-weight:700; padding:6px 10px; border-radius:999px; background:#e2e8f0; color:#0f172a }
+    .toast{ position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 14px; border-radius:12px; opacity:0; pointer-events:none; transition:opacity .25s ease }
+    .toast.show{ opacity:1 } .file-input{ display:none } .file-label{ padding:10px 12px; border:1px dashed #cbd5e1; border-radius:12px; cursor:pointer }
+    @media (max-height:540px){ .goal-row{height:160px} .goal-img{height:120px} .char-img{height:96px} }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="topbar">
+      <button id="resetBtn" class="btn ghost">Reiniciar</button>
+      <div style="display:flex; gap:10px; align-items:center">
+        <span class="pill" id="statusPill">Listo</span>
+        <button id="settingsBtn" class="btn icon-btn" title="Ajustes (clave: Tiendita)">⚙️</button>
+      </div>
+    </div>
+
+    <div class="timer" id="timerDisplay">00:00</div>
+
+    <div class="controls">
+      <button id="startPauseBtn" class="btn primary">Iniciar</button>
+    </div>
+
+    <div class="track-wrap">
+      <div class="goal-row" id="goalRow">
+        <img id="goalImg" class="goal-img" alt="Meta" src="https://i.imgur.com/cvVi0Fg.png" />
+        <div class="progress-line"><div class="progress-fill" id="progressFill"></div></div>
+        <img id="charImg" class="char-img" alt="Muñeco" src="https://i.imgur.com/Jovkm5Z.png" />
+      </div>
+    </div>
+  </div>
+
+  <dialog id="passModal">
+    <div class="modal">
+      <header>
+        <strong>Desbloquear ajustes</strong>
+        <button class="btn ghost icon-btn" onclick="closePassModal()">✖️</button>
+      </header>
+      <div class="content">
+        <div class="row">
+          <label for="passwordInput">Contraseña</label>
+          <input id="passwordInput" type="password" placeholder="Escribe la clave" />
+        </div>
+        <small>Consejo: la clave es <em>Tiendita</em>.</small>
+      </div>
+      <footer>
+        <button class="btn" onclick="closePassModal()">Cancelar</button>
+        <button class="btn primary" onclick="checkPassword()">Entrar</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="settingsModal">
+    <div class="modal">
+      <header>
+        <strong>Ajustes del Timer</strong>
+        <button class="btn ghost icon-btn" onclick="closeSettings()">✖️</button>
+      </header>
+      <div class="content">
+        <div class="row">
+          <label>Duración</label>
+          <input id="minsInput" type="number" min="0" value="0" />
+          <span>min</span>
+          <input id="secsInput" type="number" min="0" max="59" value="30" />
+          <span>seg</span>
+        </div>
+        <div class="row">
+          <label for="toneSelect">Tono</label>
+          <select id="toneSelect">
+            <option value="beep">Beep</option>
+            <option value="chime">Campanilla</option>
+            <option value="alarm">Alarma</option>
+            <option value="custom">Archivo personalizado (MP3)</option>
+          </select>
+          <label for="volumeRange" style="min-width:120px">Volumen</label>
+          <input id="volumeRange" type="range" min="0" max="1" step="0.01" value="0.8" />
+        </div>
+        <div class="row" id="fileRow" style="display:none">
+          <label>Subir MP3</label>
+          <input id="fileInput" class="file-input" type="file" accept="audio/mp3,audio/mpeg" />
+          <label for="fileInput" class="file-label">Elegir archivo .mp3</label>
+          <span id="fileName" style="font-size:14px;color:#475569"></span>
+        </div>
+        <div class="row">
+          <label for="previewBtn">Probar sonido</label>
+          <button id="previewBtn" class="btn">▶️ Reproducir</button>
+        </div>
+        <div class="row">
+          <label for="imgChar">Muñeco</label>
+          <input id="imgChar" type="text" placeholder="URL del muñeco" value="https://i.imgur.com/Jovkm5Z.png" />
+        </div>
+        <div class="row">
+          <label for="imgGoal">Meta</label>
+          <input id="imgGoal" type="text" placeholder="URL de la meta" value="https://i.imgur.com/cvVi0Fg.png" />
+        </div>
+      </div>
+      <footer>
+        <button class="btn" onclick="closeSettings()">Cerrar</button>
+        <button class="btn primary" id="saveSettingsBtn">Guardar</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <audio id="customAudio"></audio>
+
+  <script>
+    const display = document.getElementById('timerDisplay');
+    const startPauseBtn = document.getElementById('startPauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const statusPill = document.getElementById('statusPill');
+    const progressFill = document.getElementById('progressFill');
+    const goalRow = document.getElementById('goalRow');
+    const charImg = document.getElementById('charImg');
+    const goalImg = document.getElementById('goalImg');
+
+    const passModal = document.getElementById('passModal');
+    const settingsModal = document.getElementById('settingsModal');
+    const passwordInput = document.getElementById('passwordInput');
+
+    const minsInput = document.getElementById('minsInput');
+    const secsInput = document.getElementById('secsInput');
+    const toneSelect = document.getElementById('toneSelect');
+    const volumeRange = document.getElementById('volumeRange');
+    const fileRow = document.getElementById('fileRow');
+    const fileInput = document.getElementById('fileInput');
+    const fileName = document.getElementById('fileName');
+    const previewBtn = document.getElementById('previewBtn');
+    const imgChar = document.getElementById('imgChar');
+    const imgGoal = document.getElementById('imgGoal');
+
+    const customAudio = document.getElementById('customAudio');
+
+    const settingsBtn = document.getElementById('settingsBtn');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+
+    let totalMs = 30000;
+    let remainingMs = totalMs;
+    let running = false;
+    let lastTs = null;
+    let unlocked = false;
+
+    const STORAGE_KEY = 'tiendita_timer_settings_v1';
+    function loadSettings(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return;
+        const s = JSON.parse(raw);
+        if(typeof s.totalMs === 'number'){ totalMs = s.totalMs; remainingMs = totalMs; }
+        if(typeof s.volume === 'number'){ volumeRange.value = s.volume }
+        if(s.tone){ toneSelect.value = s.tone }
+        if(s.imgChar){ imgChar.value = s.imgChar; charImg.src = s.imgChar }
+        if(s.imgGoal){ imgGoal.value = s.imgGoal; goalImg.src = s.imgGoal }
+        if(s.customAudioData){
+          customAudio.src = s.customAudioData;
+          fileName.textContent = s.customAudioName || 'tono.mp3';
+          if((s.tone||'')==='custom'){ fileRow.style.display='flex'; }
+        }
+        const m = Math.floor(totalMs/60000), sec = Math.floor((totalMs%60000)/1000);
+        minsInput.value = m; secsInput.value = sec;
+        updateDisplay(remainingMs);
+      }catch(e){ console.error(e) }
+    }
+    loadSettings();
+
+    function showToast(msg){
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(()=> t.classList.remove('show'), 1800);
+    }
+
+    function openPassModal(){ passModal.showModal(); passwordInput.focus() }
+    function closePassModal(){ passModal.close(); passwordInput.value='' }
+    function openSettings(){ settingsModal.showModal() }
+    function closeSettings(){ settingsModal.close() }
+
+    function checkPassword(){
+      if(passwordInput.value === 'Tiendita'){
+        unlocked = true; closePassModal(); openSettings();
+      }else{
+        showToast('Contraseña incorrecta');
+      }
+    }
+
+    settingsBtn.addEventListener('click', ()=>{
+      if(unlocked) openSettings(); else openPassModal();
+    });
+
+    toneSelect.addEventListener('change', ()=>{
+      fileRow.style.display = toneSelect.value === 'custom' ? 'flex' : 'none';
+    });
+
+    fileInput.addEventListener('change', ()=>{
+      const f = fileInput.files?.[0];
+      if(!f){ return; }
+      if(!(f.type.includes('mpeg') || f.name.toLowerCase().endsWith('.mp3'))){
+        showToast('Selecciona un archivo de audio .mp3');
+        return;
+      }
+      fileName.textContent = f.name;
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        const dataUrl = e.target.result;
+        customAudio.src = dataUrl;
+        const raw = localStorage.getItem(STORAGE_KEY);
+        let s = {};
+        try{ s = raw? JSON.parse(raw):{} }catch{}
+        s.customAudioData = dataUrl;
+        s.customAudioName = f.name;
+        s.tone = 'custom';
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+        toneSelect.value = 'custom';
+        fileRow.style.display = 'flex';
+        showToast('Tono personalizado cargado');
+      };
+      reader.readAsDataURL(f);
+    });
+
+    saveSettingsBtn.addEventListener('click', ()=>{
+      const m = Math.max(0, parseInt(minsInput.value||'0',10));
+      const s = Math.max(0, Math.min(59, parseInt(secsInput.value||'0',10)));
+      totalMs = (m*60 + s)*1000;
+      remainingMs = totalMs;
+      updateDisplay(remainingMs);
+      progressFill.style.width = '0%';
+      charImg.style.transform = `translateX(0px)`;
+      let customAudioData=null, customAudioName=null;
+      try{
+        const prev = JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}');
+        customAudioData = prev.customAudioData; customAudioName = prev.customAudioName;
+      }catch{}
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        totalMs,
+        tone: toneSelect.value,
+        volume: parseFloat(volumeRange.value),
+        imgChar: imgChar.value,
+        imgGoal: imgGoal.value,
+        customAudioData,
+        customAudioName
+      }));
+      charImg.src = imgChar.value || charImg.src;
+      goalImg.src = imgGoal.value || goalImg.src;
+      closeSettings();
+      showToast('Ajustes guardados');
+    });
+
+    previewBtn.addEventListener('click', ()=>{ playTone(); });
+
+    function format(ms){
+      ms = Math.max(0, ms);
+      const totalSec = Math.floor(ms/1000);
+      const m = Math.floor(totalSec/60);
+      const s = totalSec%60;
+      return String(m).padStart(2,'0')+":"+String(s).padStart(2,'0');
+    }
+    function updateDisplay(ms){ display.textContent = format(ms) }
+    function setStatus(text){ statusPill.textContent = text }
+
+    function tick(ts){
+      if(!running){ lastTs = null; return }
+      if(lastTs == null) lastTs = ts;
+      const dt = ts - lastTs; lastTs = ts;
+      remainingMs -= dt;
+      if(remainingMs <= 0){ remainingMs = 0; updateDisplay(remainingMs); renderProgress(); finish(); return }
+      updateDisplay(remainingMs);
+      renderProgress();
+      requestAnimationFrame(tick);
+    }
+
+    function getCharHalf(){
+      const w = charImg.getBoundingClientRect().width || 72;
+      return w/2;
+    }
+    function renderProgress(){
+      const p = totalMs > 0 ? (1 - remainingMs/totalMs) : 0;
+      progressFill.style.width = (p*100).toFixed(3)+"%";
+      const leftPx = goalRow.clientWidth * 0.05;
+      const rightPx = goalRow.clientWidth * 0.95;
+      const charHalf = getCharHalf();
+      const maxX = (rightPx - leftPx) - charHalf;
+      const x = Math.max(0, Math.min(maxX, p*maxX));
+      charImg.style.transform = `translateX(${x}px)`;
+    }
+
+    function start(){
+      if(totalMs <= 0){ showToast('Configura una duración mayor a 0.'); return }
+      if(remainingMs <= 0) remainingMs = totalMs;
+      if(!running){ running = true; setStatus('En curso'); startPauseBtn.textContent = 'Pausar'; requestAnimationFrame(tick); }
+    }
+    function pause(){ running = false; setStatus('Pausado'); startPauseBtn.textContent = 'Continuar'; }
+    function reset(){ running = false; remainingMs = totalMs; updateDisplay(remainingMs); progressFill.style.width = '0%'; charImg.style.transform = `translateX(0px)`; setStatus('Listo'); startPauseBtn.textContent = 'Iniciar'; }
+
+    function finish(){
+      running = false; setStatus('¡Tiempo!'); startPauseBtn.textContent = 'Repetir';
+      playTone();
+      document.body.animate([{filter:'brightness(1)'},{filter:'brightness(1.35)'},{filter:'brightness(1)'}], {duration:600, iterations:2});
+    }
+
+    startPauseBtn.addEventListener('click', ()=>{
+      if(!running && remainingMs === 0){
+        remainingMs = totalMs; updateDisplay(remainingMs); progressFill.style.width = '0%'; charImg.style.transform = `translateX(0px)`;
+      }
+      running ? pause() : start();
+    });
+    resetBtn.addEventListener('click', reset);
+
+    let audioCtx;
+    function ensureCtx(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)() }
+    function playTone(){
+      const vol = parseFloat(volumeRange.value || '0.8');
+      const mode = toneSelect.value;
+      if(mode === 'custom' && customAudio.src){
+        try{ customAudio.pause(); customAudio.currentTime = 0; }catch{}
+        customAudio.volume = vol; customAudio.play(); return;
+      }
+      ensureCtx();
+      const now = audioCtx.currentTime;
+      const master = audioCtx.createGain(); master.gain.value = vol; master.connect(audioCtx.destination);
+      function beep(freq, start, dur, type='sine'){
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.frequency.setValueAtTime(freq, now+start); o.type = type;
+        g.gain.setValueAtTime(0.0001, now+start);
+        g.gain.exponentialRampToValueAtTime(0.8, now+start+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+start+dur);
+        o.connect(g); g.connect(master);
+        o.start(now+start); o.stop(now+start+dur+0.02);
+      }
+      if(mode==='beep'){ beep(880,0.00,0.12); beep(880,0.20,0.12); beep(880,0.40,0.12);
+      } else if(mode==='chime'){ beep(523.25,0.00,0.18,'sine'); beep(659.25,0.18,0.18,'sine'); beep(783.99,0.36,0.18,'sine'); beep(1046.50,0.54,0.32,'sine');
+      } else { for(let i=0;i<6;i++){ beep(700, i*0.18, 0.16, 'square'); } }
+    }
+
+    // PWA: register service worker
+    if('serviceWorker' in navigator){
+      window.addEventListener('load', ()=>{
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+  </script>
+</body>
+</html>
